@@ -91,41 +91,49 @@ function zoomFor(ds){
   var sw=0,mh=0;ds.forEach(function(d){var m=dims(d);sw+=m[0]+20;mh=Math.max(mh,m[1]+28)});
   return Math.max(.3,Math.min(3,availH/mh,availW/sw));
 }
-function mk(d,url,z){
-  var m=dims(d),w=m[0],h=m[1];
+var slots=[];
+function urlFor(i){var u1=URL_[0].value.trim();return i?(URL_[i].value.trim()||u1):u1}
+function mkSlot(){
   var dev=document.createElement("div");dev.className="dev";
   var fr=document.createElement("div");fr.className="frame";
-  fr.style.setProperty("--z",z);fr.style.padding=(14*z)+"px "+(10*z)+"px";fr.style.borderRadius=(38*z)+"px";
-  var sc=document.createElement("div");sc.className="screen";sc.style.borderRadius=(24*z)+"px";
-  sc.style.width=(w*z)+"px";sc.style.height=(h*z)+"px";
-  var f=document.createElement("iframe");f.style.width=w+"px";f.style.height=h+"px";
-  f.style.transform="scale("+z+")";
-  if(url)f.src=url;
-  sc.appendChild(f);fr.appendChild(sc);dev.appendChild(fr);
-  var c=document.createElement("div");c.className="dim";c.textContent=w+" × "+h+" px (celular) · vista al "+Math.round(z*100)+"%";dev.appendChild(c);
-  return dev;
+  var sc=document.createElement("div");sc.className="screen";
+  var f=document.createElement("iframe");
+  var c=document.createElement("div");c.className="dim";
+  sc.appendChild(f);fr.appendChild(sc);dev.appendChild(fr);dev.appendChild(c);
+  return {dev:dev,fr:fr,sc:sc,f:f,cap:c,url:null};
 }
-function render(){
-  var st=$("stage");st.innerHTML="";
-  var u1=URL_[0].value.trim(),ds=[],i;
+function setUrl(s,url){s.url=url;if(url)s.f.src=url;else s.f.removeAttribute("src")}
+// Solo cambia tamaños: nunca vuelve a cargar las páginas que ya están abiertas.
+function layout(){
+  var st=$("stage"),ds=[],i;
+  while(slots.length<state.n){var s=mkSlot();slots.push(s);st.appendChild(s.dev)}
+  while(slots.length>state.n){st.removeChild(slots.pop().dev)}
   for(i=0;i<state.n;i++)ds.push(DEV[SEL[i].value]);
   var z=zoomFor(ds);
-  for(i=0;i<state.n;i++)st.appendChild(mk(ds[i],i?(URL_[i].value.trim()||u1):u1,z));
+  slots.forEach(function(s,i){
+    var m=dims(ds[i]),w=m[0],h=m[1];
+    s.fr.style.setProperty("--z",z);s.fr.style.padding=(14*z)+"px "+(10*z)+"px";s.fr.style.borderRadius=(38*z)+"px";
+    s.sc.style.borderRadius=(24*z)+"px";s.sc.style.width=(w*z)+"px";s.sc.style.height=(h*z)+"px";
+    s.f.style.width=w+"px";s.f.style.height=h+"px";s.f.style.transform="scale("+z+")";
+    s.cap.textContent=w+" × "+h+" px (celular) · vista al "+Math.round(z*100)+"%";
+  });
   $("p2").style.display=state.n>1?"flex":"none";
   $("p3").style.display=state.n>2?"flex":"none";
   $("mas").style.display=state.n<MAX?"":"none";
   $("menos").style.display=state.n>1?"":"none";
 }
-$("go").onclick=function(){try{localStorage.setItem("pc_url",$("url").value);localStorage.setItem("pc_url2",$("url2").value);localStorage.setItem("pc_url3",$("url3").value)}catch(e){}render()};
+function cargar(){layout();slots.forEach(function(s,i){setUrl(s,urlFor(i))})}
+$("go").onclick=function(){try{localStorage.setItem("pc_url",$("url").value);localStorage.setItem("pc_url2",$("url2").value);localStorage.setItem("pc_url3",$("url3").value)}catch(e){}cargar()};
 $("url").onkeydown=$("url2").onkeydown=$("url3").onkeydown=function(e){if(e.key==="Enter")$("go").click()};
-$("rot").onclick=function(){state.rot=!state.rot;render()};
-$("mas").onclick=function(){if(state.n<MAX){state.n++;render()}};
-$("menos").onclick=function(){if(state.n>1){state.n--;render()}};
-$("rel").onclick=render;
-disp.onchange=disp2.onchange=disp3.onchange=render;$("zoom").onchange=render;
+$("rot").onclick=function(){state.rot=!state.rot;layout()};
+$("mas").onclick=function(){if(state.n<MAX){state.n++;layout();var s=slots[state.n-1];setUrl(s,urlFor(state.n-1))}};
+$("menos").onclick=function(){if(state.n>1){state.n--;layout()}};
+// Recargar: vuelve a cargar la página donde estás (no la del link), si el sitio lo permite.
+$("rel").onclick=function(){slots.forEach(function(s){try{s.f.contentWindow.location.reload()}catch(e){if(s.url)setUrl(s,s.url)}})};
+disp.onchange=disp2.onchange=disp3.onchange=layout;$("zoom").onchange=layout;
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
-var t;window.addEventListener("resize",function(){clearTimeout(t);t=setTimeout(function(){render()},150)});
-render();
+var t;window.addEventListener("resize",function(){clearTimeout(t);t=setTimeout(layout,150)});
+cargar();
 </script>
 </body>
 </html>
